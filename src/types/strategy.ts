@@ -53,3 +53,56 @@ export interface StrategyTemplate {
     exit: Omit<ExitCondition, 'id'>[];
   };
 }
+
+export interface BacktestResult {
+  success: boolean;
+  strategy?: {
+    type: string;
+    symbol: string;
+    shortWindow?: number;
+    longWindow?: number;
+  };
+  stats?: {
+    startDate: string;
+    endDate: string;
+    duration: string;
+    exposureTime: number;
+    equityFinal: number;
+    equityPeak: number;
+    totalReturn: number;
+    buyHoldReturn: number;
+    returnAnnualized: number;
+    volatilityAnnualized: number;
+    sharpeRatio: number;
+    sortinoRatio: number;
+    calmarRatio: number;
+    maxDrawdown: number;
+    avgDrawdown: number;
+    maxDrawdownDuration: string;
+    avgDrawdownDuration: string;
+    numTrades: number;
+    winRate: number;
+    bestTrade: number;
+    worstTrade: number;
+    avgTrade: number;
+    maxTradeDuration: string;
+    avgTradeDuration: string;
+    profitFactor: number;
+    sqn: number;
+  };
+  equityCurve?: Array<{
+    date: string;
+    equity: number;
+    drawdown: number;
+  }>;
+  trades?: Array<{
+    entryTime: string;
+    exitTime: string;
+    entryPrice: number;
+    exitPrice: number;
+    pnl: number;
+    pnlPct: number;
+    size: number;
+  }>;
+  error?: string;
+}

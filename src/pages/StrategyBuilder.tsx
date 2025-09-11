@@ -34,11 +34,13 @@ import {
   CheckCircle
 } from 'lucide-react';
 
-import { OptionLeg, EntryCondition, ExitCondition, TradingStrategy, StrategyTemplate } from '@/types/strategy';
+import { OptionLeg, EntryCondition, ExitCondition, TradingStrategy, StrategyTemplate, BacktestResult } from '@/types/strategy';
 import { StrategyTemplates } from '@/components/strategy-builder/StrategyTemplates';
 import { StrategyLegCard } from '@/components/strategy-builder/StrategyLegCard';
 import { ConditionsBuilder } from '@/components/strategy-builder/ConditionsBuilder';
 import { PnLVisualization } from '@/components/strategy-builder/PnLVisualization';
+import { AlgorithmicStrategies } from '@/components/strategy-builder/AlgorithmicStrategies';
+import { BacktestResults } from '@/components/backtest/BacktestResults';
 
 export default function StrategyBuilder() {
   const [strategy, setStrategy] = useState<Partial<TradingStrategy>>({
@@ -51,9 +53,11 @@ export default function StrategyBuilder() {
     isActive: false
   });
   
-  const [activeStep, setActiveStep] = useState<'template' | 'legs' | 'conditions' | 'visualization'>('template');
+  const [activeStep, setActiveStep] = useState<'template' | 'algorithmic' | 'legs' | 'conditions' | 'visualization'>('template');
   const [draggedLeg, setDraggedLeg] = useState<OptionLeg | null>(null);
   const [editingLeg, setEditingLeg] = useState<OptionLeg | null>(null);
+  const [backtestResult, setBacktestResult] = useState<BacktestResult | null>(null);
+  const [isBacktesting, setIsBacktesting] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -187,11 +191,41 @@ export default function StrategyBuilder() {
     setStrategy({ ...strategy, isActive: true });
   };
 
+  // Run algorithmic backtest
+  const handleRunBacktest = async (config: any) => {
+    setIsBacktesting(true);
+    try {
+      const response = await fetch('/api/backtest', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(config),
+      });
+      
+      const result = await response.json();
+      setBacktestResult(result);
+      
+      if (result.success) {
+        toast.success('Backtest completed successfully!');
+        setActiveStep('visualization');
+      } else {
+        toast.error(result.error || 'Backtest failed');
+      }
+    } catch (error) {
+      toast.error('Failed to run backtest');
+      console.error('Backtest error:', error);
+    } finally {
+      setIsBacktesting(false);
+    }
+  };
+
   const steps = [
-    { key: 'template', label: 'Templates', icon: Settings },
+    { key: 'template', label: 'Options Templates', icon: Settings },
+    { key: 'algorithmic', label: 'Algorithmic', icon: BarChart3 },
     { key: 'legs', label: 'Strategy Legs', icon: Plus },
     { key: 'conditions', label: 'Conditions', icon: AlertCircle },
-    { key: 'visualization', label: 'Visualization', icon: BarChart3 }
+    { key: 'visualization', label: 'Results', icon: BarChart3 }
   ];
 
   return (
@@ -303,6 +337,13 @@ export default function StrategyBuilder() {
         <StrategyTemplates onSelectTemplate={handleSelectTemplate} />
       )}
 
+      {activeStep === 'algorithmic' && (
+        <AlgorithmicStrategies 
+          onRunBacktest={handleRunBacktest}
+          isLoading={isBacktesting}
+        />
+      )}
+
       {activeStep === 'legs' && (
         <div className="space-y-6">
           {/* Strategy Legs */}
@@ -373,7 +414,33 @@ export default function StrategyBuilder() {
       )}
 
       {activeStep === 'visualization' && (
-        <PnLVisualization legs={strategy.legs || []} />
+        <>
+          {backtestResult ? (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-bold">Backtest Results</h2>
+                  <p className="text-muted-foreground">
+                    {backtestResult.strategy?.type === 'buy_and_hold' ? 'Buy and Hold' : 'Moving Average Crossover'} 
+                    strategy on {backtestResult.strategy?.symbol}
+                  </p>
+                </div>
+                <Button 
+                  variant="outline"
+                  onClick={() => {
+                    setBacktestResult(null);
+                    setActiveStep('algorithmic');
+                  }}
+                >
+                  New Backtest
+                </Button>
+              </div>
+              <BacktestResults result={backtestResult} />
+            </div>
+          ) : (
+            <PnLVisualization legs={strategy.legs || []} />
+          )}
+        </>
       )}
     </div>
   );

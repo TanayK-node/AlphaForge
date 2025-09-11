@@ -3,21 +3,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EquityCurveChart } from './EquityCurveChart';
 import { BacktestStats } from './BacktestStats';
 import { TradesList } from './TradesList';
-import { BacktestResult } from '@/pages/Backtest';
+import { BacktestResult } from '@/types/strategy';
 
 interface BacktestResultsProps {
   result: BacktestResult;
 }
 
 export function BacktestResults({ result }: BacktestResultsProps) {
-  if (!result.success) {
+  if (!result.success || !result.stats) {
     return (
       <Card>
         <CardHeader>
           <CardTitle>Backtest Failed</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive">{result.error}</p>
+          <p className="text-destructive">{result.error || 'Unknown error occurred'}</p>
         </CardContent>
       </Card>
     );
@@ -33,7 +33,7 @@ export function BacktestResults({ result }: BacktestResultsProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <EquityCurveChart data={result.equityCurve} />
+          <EquityCurveChart data={result.equityCurve || []} />
         </CardContent>
       </Card>
 
@@ -48,7 +48,7 @@ export function BacktestResults({ result }: BacktestResultsProps) {
         </TabsContent>
 
         <TabsContent value="trades">
-          <TradesList trades={result.trades} />
+          <TradesList trades={result.trades || []} />
         </TabsContent>
       </Tabs>
     </div>

@@ -20,6 +20,39 @@ def safe_float(value):
 
 
 # -------- Strategy --------
+# -------- Buy and Hold Strategy --------
+class BuyAndHold(Strategy):
+    def init(self):
+        self.bought = False
+    
+    def next(self):
+        # Buy on first day and hold
+        if not self.bought:
+            self.buy()
+            self.bought = True
+
+
+# -------- Moving Average Crossover Strategy --------
+class MovingAverageCrossover(Strategy):
+    short_window = 20
+    long_window = 50
+    
+    def init(self):
+        self.short_ma = self.I(SMA, self.data.Close, self.short_window)
+        self.long_ma = self.I(SMA, self.data.Close, self.long_window)
+    
+    def next(self):
+        # Buy when short MA crosses above long MA
+        if crossover(self.short_ma, self.long_ma):
+            if not self.position:
+                self.buy()
+        # Sell when short MA crosses below long MA
+        elif crossover(self.long_ma, self.short_ma):
+            if self.position:
+                self.sell()
+
+
+# -------- Legacy SMA Cross Strategy --------
 class SmaCross(Strategy):
     def init(self):
         self.sma1 = self.I(SMA, self.data.Close, 20)  # short SMA
@@ -42,6 +75,11 @@ def run_backtest():
         end_date = data.get('endDate', '2025-01-01')
         initial_cash = data.get('initialCash', 10000)
         commission = data.get('commission', 0.002)
+        strategy_type = data.get('strategyType', 'sma_cross')
+        
+        # Strategy parameters
+        short_window = data.get('shortWindow', 20)
+        long_window = data.get('longWindow', 50)
         
         # Download data
         stock_data = yf.download(symbol, start=start_date, end=end_date)
@@ -55,8 +93,20 @@ def run_backtest():
         # Keep only required columns
         stock_data = stock_data[['Open', 'High', 'Low', 'Close', 'Volume']]
         
+        # Select strategy
+        if strategy_type == 'buy_and_hold':
+            strategy_class = BuyAndHold
+        elif strategy_type == 'moving_average_crossover':
+            # Create dynamic strategy class with custom parameters
+            class DynamicMA(MovingAverageCrossover):
+                short_window = short_window
+                long_window = long_window
+            strategy_class = DynamicMA
+        else:
+            strategy_class = SmaCross
+        
         # Run backtest
-        bt = Backtest(stock_data, SmaCross, cash=initial_cash, commission=commission)
+        bt = Backtest(stock_data, strategy_class, cash=initial_cash, commission=commission)
         stats = bt.run()
         
         # Equity curve
@@ -88,6 +138,12 @@ def run_backtest():
         # Prepare response
         result = {
             'success': True,
+            'strategy': {
+                'type': strategy_type,
+                'symbol': symbol,
+                'shortWindow': short_window,
+                'longWindow': long_window
+            },
             'stats': {
                 'startDate': start_date,
                 'endDate': end_date,
@@ -115,7 +171,6 @@ def run_backtest():
                 'avgTradeDuration': str(stats['Avg. Trade Duration']),
                 'profitFactor': safe_float(stats['Profit Factor']),
                 'sqn': safe_float(stats['SQN'])
-
             },
             'equityCurve': equity_data,
             'trades': trades_data
