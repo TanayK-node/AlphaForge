@@ -99,10 +99,12 @@ def run_backtest():
             strategy_class = BuyAndHold
         elif strategy_type == 'moving_average_crossover':
             # Create dynamic strategy class with custom parameters
-            class DynamicMA(MovingAverageCrossover):
-                short_window = short_window
-                long_window = long_window
-            strategy_class = DynamicMA
+            def create_ma_strategy(short_win, long_win):
+                class DynamicMA(MovingAverageCrossover):
+                    short_window = short_win
+                    long_window = long_win
+                return DynamicMA
+            strategy_class = create_ma_strategy(short_window, long_window)
         else:
             strategy_class = SmaCross
         
