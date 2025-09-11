@@ -194,26 +194,38 @@ export default function StrategyBuilder() {
   // Run algorithmic backtest
   const handleRunBacktest = async (config: any) => {
     setIsBacktesting(true);
+    console.log('Running backtest with config:', config);
+    
     try {
-      const response = await fetch('/api/backtest', {
+      const response = await fetch('http://localhost:5000/api/backtest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(config),
+        body: JSON.stringify({
+          symbol: config.symbol,
+          startDate: config.startDate,
+          endDate: config.endDate,
+          initialCash: config.initialCash,
+          commission: config.commission,
+          strategyType: config.strategyType,
+          shortWindow: config.shortWindow,
+          longWindow: config.longWindow
+        }),
       });
       
       const result = await response.json();
-      setBacktestResult(result);
+      console.log('Backtest result:', result);
       
       if (result.success) {
-        toast.success('Backtest completed successfully!');
+        setBacktestResult(result);
+        toast.success(`Backtest completed! Final Return: ${result.stats.totalReturn.toFixed(2)}%`);
         setActiveStep('visualization');
       } else {
         toast.error(result.error || 'Backtest failed');
       }
     } catch (error) {
-      toast.error('Failed to run backtest');
+      toast.error('Failed to connect to backend. Make sure the Python server is running.');
       console.error('Backtest error:', error);
     } finally {
       setIsBacktesting(false);
@@ -421,8 +433,10 @@ export default function StrategyBuilder() {
                 <div>
                   <h2 className="text-2xl font-bold">Backtest Results</h2>
                   <p className="text-muted-foreground">
-                    {backtestResult.strategy?.type === 'buy_and_hold' ? 'Buy and Hold' : 'Moving Average Crossover'} 
-                    strategy on {backtestResult.strategy?.symbol}
+                    {backtestResult.strategy?.type === 'buy_and_hold' 
+                      ? `Buy and Hold strategy on ${backtestResult.strategy?.symbol}` 
+                      : `Moving Average Crossover (${backtestResult.strategy?.shortWindow}/${backtestResult.strategy?.longWindow}) on ${backtestResult.strategy?.symbol}`
+                    }
                   </p>
                 </div>
                 <Button 
@@ -435,6 +449,62 @@ export default function StrategyBuilder() {
                   New Backtest
                 </Button>
               </div>
+
+              {/* Strategy Performance Summary */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Strategy Performance Summary</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="text-center">
+                      <div className="text-2xl font-bold text-profit">
+                        {backtestResult.stats.totalReturn.toFixed(2)}%
+                      </div>
+                      <div className="text-sm text-muted-foreground">Total Return</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold">
+                        {backtestResult.stats.sharpeRatio.toFixed(2)}
+                      </div>
+                      <div className="text-sm text-muted-foreground">Sharpe Ratio</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold text-destructive">
+                        {backtestResult.stats.maxDrawdown.toFixed(2)}%
+                      </div>
+                      <div className="text-sm text-muted-foreground">Max Drawdown</div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-2xl font-bold">
+                        {backtestResult.stats.numTrades}
+                      </div>
+                      <div className="text-sm text-muted-foreground">Total Trades</div>
+                    </div>
+                  </div>
+                  
+                  {/* Strategy-specific insights */}
+                  <Separator className="my-4" />
+                  <div className="bg-muted/50 p-4 rounded-lg">
+                    <h4 className="font-medium mb-2">Strategy Insights</h4>
+                    {backtestResult.strategy?.type === 'buy_and_hold' ? (
+                      <div className="space-y-2 text-sm text-muted-foreground">
+                        <p>• This Buy & Hold strategy achieved a {backtestResult.stats.totalReturn > backtestResult.stats.buyHoldReturn ? 'slightly better' : 'similar'} return compared to the benchmark.</p>
+                        <p>• Exposure time: {backtestResult.stats.exposureTime.toFixed(1)}% (fully invested strategy)</p>
+                        <p>• {backtestResult.stats.sharpeRatio > 1 ? 'Good' : backtestResult.stats.sharpeRatio > 0.5 ? 'Moderate' : 'Poor'} risk-adjusted returns with Sharpe ratio of {backtestResult.stats.sharpeRatio.toFixed(2)}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 text-sm text-muted-foreground">
+                        <p>• MA crossover strategy with {backtestResult.strategy?.shortWindow}/{backtestResult.strategy?.longWindow} day windows generated {backtestResult.stats.numTrades} trades</p>
+                        <p>• Win rate: {backtestResult.stats.winRate.toFixed(1)}% ({backtestResult.stats.winRate > 50 ? 'Above average' : 'Below average'} success rate)</p>
+                        <p>• Market exposure: {backtestResult.stats.exposureTime.toFixed(1)}% (selective market participation)</p>
+                        <p>• {backtestResult.stats.totalReturn > backtestResult.stats.buyHoldReturn ? `Outperformed buy-and-hold by ${(backtestResult.stats.totalReturn - backtestResult.stats.buyHoldReturn).toFixed(2)}%` : `Underperformed buy-and-hold by ${(backtestResult.stats.buyHoldReturn - backtestResult.stats.totalReturn).toFixed(2)}%`}</p>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
               <BacktestResults result={backtestResult} />
             </div>
           ) : (
