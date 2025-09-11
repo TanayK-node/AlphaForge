@@ -76,16 +76,17 @@ def run_backtest():
         initial_cash = data.get('initialCash', 10000)
         commission = data.get('commission', 0.002)
         strategy_type = data.get('strategyType', 'sma_cross')
-        
+        print(f"Fetching data for {symbol} from {start_date} to {end_date}")  # Add thi
         # Strategy parameters
         short_window = data.get('shortWindow', 20)
         long_window = data.get('longWindow', 50)
         
         # Download data
         stock_data = yf.download(symbol, start=start_date, end=end_date)
+        print(f"Downloaded data shape: {stock_data.shape}")  # Add this
+        print(f"Data empty: {stock_data.empty}")  # Add this
         if stock_data.empty:
             return jsonify({"success": False, "error": f"No data found for {symbol}"}), 400
-        
         # Flatten MultiIndex if present
         if isinstance(stock_data.columns, pd.MultiIndex):
             stock_data.columns = [col[0] for col in stock_data.columns]

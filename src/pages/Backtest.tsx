@@ -73,6 +73,8 @@ const Backtest = () => {
 
   const runBacktest = async (params: BacktestParams) => {
     setIsLoading(true);
+     console.log('Backtest parameters:', params); // Add this line
+
     try {
       const response = await fetch('http://localhost:5000/api/backtest', {
         method: 'POST',
