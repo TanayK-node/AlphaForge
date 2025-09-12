@@ -106,3 +106,22 @@ export interface BacktestResult {
   }>;
   error?: string;
 }
+
+export interface AlgorithmicStrategy {
+  type: 'buy_and_hold' | 'moving_average_crossover' | 'monte_carlo';
+  symbol: string;
+  startDate: string;
+  endDate: string;
+  initialCash: number;
+  commission: number;
+  // Moving Average parameters
+  shortWindow?: number;
+  longWindow?: number;
+  // Monte Carlo parameters
+  lookbackWindow?: number;
+  simulationDays?: number;
+  numSimulations?: number;
+  confidenceThreshold?: number;
+  stopLossPct?: number;
+  takeProfitPct?: number;
+}

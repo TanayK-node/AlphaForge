@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { Play, TrendingUp, BarChart3, Activity } from 'lucide-react';
 
 interface AlgorithmicConfig {
-  strategyType: 'buy_and_hold' | 'moving_average_crossover';
+  strategyType: 'buy_and_hold' | 'moving_average_crossover' | 'monte_carlo';
   symbol: string;
   startDate: string;
   endDate: string;
@@ -18,6 +18,13 @@ interface AlgorithmicConfig {
   commission: number;
   shortWindow?: number;
   longWindow?: number;
+  // Monte Carlo parameters
+  lookbackWindow?: number;
+  simulationDays?: number;
+  numSimulations?: number;
+  confidenceThreshold?: number;
+  stopLossPct?: number;
+  takeProfitPct?: number;
 }
 
 interface AlgorithmicStrategiesProps {
@@ -34,7 +41,14 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
     initialCash: 10000,
     commission: 0.002,
     shortWindow: 20,
-    longWindow: 50
+    longWindow: 50,
+    // Monte Carlo defaults
+    lookbackWindow: 30,
+    simulationDays: 5,
+    numSimulations: 1000,
+    confidenceThreshold: 0.65,
+    stopLossPct: 0.05,
+    takeProfitPct: 0.10
   });
 
   const strategies = [
@@ -51,6 +65,13 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
       description: 'Buy when short-term MA > long-term MA. Sell when short-term MA < long-term MA.',
       icon: Activity,
       color: 'bg-green-500'
+    },
+    {
+      id: 'monte_carlo',
+      name: 'Monte Carlo',
+      description: 'Uses Monte Carlo simulations to predict future price movements and make statistical trading decisions.',
+      icon: BarChart3,
+      color: 'bg-purple-500'
     }
   ];
 
@@ -63,6 +84,21 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
     if (config.strategyType === 'moving_average_crossover') {
       if (!config.shortWindow || !config.longWindow || config.shortWindow >= config.longWindow) {
         toast.error('Short window must be less than long window');
+        return;
+      }
+    }
+
+    if (config.strategyType === 'monte_carlo') {
+      if (!config.lookbackWindow || config.lookbackWindow < 10) {
+        toast.error('Lookback window must be at least 10 days');
+        return;
+      }
+      if (!config.simulationDays || config.simulationDays < 1) {
+        toast.error('Simulation days must be at least 1');
+        return;
+      }
+      if (!config.numSimulations || config.numSimulations < 100) {
+        toast.error('Number of simulations must be at least 100');
         return;
       }
     }
@@ -192,6 +228,77 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
                 </div>
               </>
             )}
+
+            {/* Monte Carlo Parameters */}
+            {config.strategyType === 'monte_carlo' && (
+              <>
+                <div>
+                  <Label>Lookback Window (days)</Label>
+                  <Input
+                    type="number"
+                    value={config.lookbackWindow || 30}
+                    onChange={(e) => setConfig({ ...config, lookbackWindow: Number(e.target.value) })}
+                    min={10}
+                  />
+                </div>
+                
+                <div>
+                  <Label>Simulation Days</Label>
+                  <Input
+                    type="number"
+                    value={config.simulationDays || 5}
+                    onChange={(e) => setConfig({ ...config, simulationDays: Number(e.target.value) })}
+                    min={1}
+                  />
+                </div>
+
+                <div>
+                  <Label>Number of Simulations</Label>
+                  <Input
+                    type="number"
+                    value={config.numSimulations || 1000}
+                    onChange={(e) => setConfig({ ...config, numSimulations: Number(e.target.value) })}
+                    min={100}
+                  />
+                </div>
+
+                <div>
+                  <Label>Confidence Threshold</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={config.confidenceThreshold || 0.65}
+                    onChange={(e) => setConfig({ ...config, confidenceThreshold: Number(e.target.value) })}
+                    min={0.5}
+                    max={1}
+                  />
+                </div>
+
+                <div>
+                  <Label>Stop Loss (%)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={config.stopLossPct || 0.05}
+                    onChange={(e) => setConfig({ ...config, stopLossPct: Number(e.target.value) })}
+                    min={0.01}
+                    max={0.5}
+                  />
+                </div>
+
+                <div>
+                  <Label>Take Profit (%)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={config.takeProfitPct || 0.10}
+                    onChange={(e) => setConfig({ ...config, takeProfitPct: Number(e.target.value) })}
+                    min={0.01}
+                    max={1}
+                  />
+                </div>
+              </>
+            )}
           </div>
           
           <Separator className="my-6" />
@@ -214,6 +321,20 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
                 <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
                   <li><strong>Buy Signal:</strong> When short MA crosses above long MA</li>
                   <li><strong>Sell Signal:</strong> When short MA crosses below long MA</li>
+                </ul>
+              </div>
+            )}
+            {config.strategyType === 'monte_carlo' && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  This strategy uses Monte Carlo simulations with Geometric Brownian Motion to predict future price movements
+                  and make probabilistic trading decisions.
+                </p>
+                <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
+                  <li><strong>Simulation:</strong> {config.numSimulations} runs over {config.simulationDays} days</li>
+                  <li><strong>Confidence:</strong> {(config.confidenceThreshold! * 100).toFixed(0)}% threshold for trading signals</li>
+                  <li><strong>Risk Management:</strong> {(config.stopLossPct! * 100).toFixed(1)}% stop loss, {(config.takeProfitPct! * 100).toFixed(1)}% take profit</li>
+                  <li><strong>Analysis Period:</strong> {config.lookbackWindow} days for volatility calculation</li>
                 </ul>
               </div>
             )}
