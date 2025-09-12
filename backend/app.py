@@ -517,6 +517,150 @@ def run_backtest():
         }), 500
 
 
+# -------- Trading API Endpoints --------
+@app.route('/api/recommendations/<trader_id>', methods=['POST'])
+def get_recommendations(trader_id):
+    try:
+        data = request.json
+        query = data.get('query', '')
+        symbols = data.get('symbols', ['AAPL', 'GOOGL', 'MSFT', 'TSLA', 'NVDA'])
+        include_stock_recommendations = data.get('include_stock_recommendations', True)
+        
+        # Validate trader ID (in a real app, this would check against a database)
+        if not trader_id or len(trader_id) < 3:
+            return jsonify({
+                'success': False,
+                'error': 'Invalid trader ID. Please provide a valid trader ID.'
+            }), 400
+        
+        # Mock recommendations based on query
+        recommendations = f"Based on your query '{query}', here are some personalized recommendations for trader {trader_id}:\n\n"
+        
+        if include_stock_recommendations:
+            recommendations += "Stock Recommendations:\n"
+            for symbol in symbols[:3]:  # Limit to 3 symbols
+                recommendations += f"• {symbol}: Consider monitoring for potential entry points\n"
+        
+        recommendations += f"\nMarket Analysis:\n"
+        recommendations += "• Current market conditions suggest cautious optimism\n"
+        recommendations += "• Consider diversifying across sectors\n"
+        recommendations += "• Monitor key support and resistance levels\n"
+        
+        return jsonify({
+            'success': True,
+            'recommendations': recommendations,
+            'trader_id': trader_id
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/market-analysis', methods=['GET'])
+def get_market_analysis():
+    try:
+        symbols = request.args.get('symbols', 'AAPL,GOOGL,MSFT,TSLA,NVDA').split(',')
+        
+        # Mock market data
+        market_data = {}
+        for symbol in symbols:
+            market_data[symbol] = {
+                'current_price': round(100 + (hash(symbol) % 200), 2),
+                'change_percent': round((hash(symbol) % 20) - 10, 2)
+            }
+        
+        analysis = "Market Analysis:\n\n"
+        analysis += "The current market shows mixed signals with technology stocks leading gains. "
+        analysis += "Key indicators suggest moderate volatility ahead. "
+        analysis += "Investors should remain cautious and consider risk management strategies."
+        
+        return jsonify({
+            'success': True,
+            'market_data': market_data,
+            'analysis': analysis
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/risk-analysis/<trader_id>', methods=['GET'])
+def get_risk_analysis(trader_id):
+    try:
+        # Validate trader ID
+        if not trader_id or len(trader_id) < 3:
+            return jsonify({
+                'success': False,
+                'error': 'Invalid trader ID. Please provide a valid trader ID.'
+            }), 400
+        
+        # Mock risk analysis
+        risk_analysis = {
+            'risk_score': round(30 + (hash(trader_id) % 40), 1),
+            'risk_level': 'Moderate',
+            'portfolio_beta': round(0.8 + (hash(trader_id) % 0.4), 2),
+            'max_position_weight': round(15 + (hash(trader_id) % 10), 1),
+            'recommendations': [
+                'Consider reducing position sizes in volatile sectors',
+                'Diversify across different asset classes',
+                'Monitor correlation between holdings'
+            ],
+            'sector_allocation': {
+                'Technology': round(30 + (hash(trader_id) % 20), 1),
+                'Healthcare': round(20 + (hash(trader_id) % 15), 1),
+                'Finance': round(15 + (hash(trader_id) % 10), 1),
+                'Energy': round(10 + (hash(trader_id) % 10), 1),
+                'Other': round(25 + (hash(trader_id) % 15), 1)
+            }
+        }
+        
+        return jsonify({
+            'success': True,
+            'risk_analysis': risk_analysis,
+            'trader_id': trader_id
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/trading-signals', methods=['POST'])
+def get_trading_signals():
+    try:
+        data = request.json
+        symbols = data.get('symbols', ['AAPL', 'GOOGL', 'MSFT', 'TSLA', 'NVDA'])
+        
+        signals = {}
+        for symbol in symbols:
+            signal_strength = hash(symbol) % 3
+            strength_map = {0: 'Weak', 1: 'Moderate', 2: 'Strong'}
+            signal_type = hash(symbol) % 3
+            signal_map = {0: 'BUY', 1: 'HOLD', 2: 'SELL'}
+            
+            signals[symbol] = {
+                'signal': signal_map[signal_type],
+                'strength': strength_map[signal_strength],
+                'confidence': round(60 + (hash(symbol) % 30), 1),
+                'ai_analysis': f"Technical indicators suggest {signal_map[signal_type].lower()} signal for {symbol} based on current market conditions."
+            }
+        
+        return jsonify({
+            'success': True,
+            'signals': signals
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
 # -------- Health check --------
 @app.route('/api/health', methods=['GET'])
 def health_check():

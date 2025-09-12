@@ -1,4 +1,6 @@
+
 from flask import Flask, request, jsonify
+from flask_cors import CORS
 import google.generativeai as genai
 import os
 from supabase import create_client, Client
@@ -13,6 +15,7 @@ import logging
 load_dotenv()
 
 app = Flask(__name__)
+CORS(app)
 
 # Configuration
 SUPABASE_URL = os.getenv('SUPABASE_URL')
@@ -532,4 +535,5 @@ def service_unavailable(error):
 if __name__ == '__main__':
     logger.info("Starting Enhanced Trading Assistant Flask App...")
     logger.info(f"Market Data Service initialized with Gemini: {'Yes' if GEMINI_API_KEY else 'No'}")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    # Run on 5001 to avoid clashing with the main backend on 5000
+    app.run(debug=True, host='0.0.0.0', port=5001)
