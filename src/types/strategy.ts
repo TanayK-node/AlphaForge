@@ -108,7 +108,7 @@ export interface BacktestResult {
 }
 
 export interface AlgorithmicStrategy {
-  type: 'buy_and_hold' | 'moving_average_crossover' | 'monte_carlo';
+  type: 'buy_and_hold' | 'moving_average_crossover' | 'moving_average_long_short' | 'rsi' | 'mean_reversion' | 'momentum' | 'monte_carlo';
   symbol: string;
   startDate: string;
   endDate: string;
@@ -117,6 +117,17 @@ export interface AlgorithmicStrategy {
   // Moving Average parameters
   shortWindow?: number;
   longWindow?: number;
+  // RSI parameters
+  rsiWindow?: number;
+  oversold?: number;
+  overbought?: number;
+  // Mean Reversion parameters
+  lookbackPeriod?: number;
+  entryThreshold?: number;
+  exitThreshold?: number;
+  // Momentum parameters
+  momentumLookback?: number;
+  momentumThreshold?: number;
   // Monte Carlo parameters
   lookbackWindow?: number;
   simulationDays?: number;

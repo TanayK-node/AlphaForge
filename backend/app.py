@@ -255,6 +255,15 @@ def run_backtest():
         oversold = data.get('oversold', 30)
         overbought = data.get('overbought', 70)
         
+        # Mean Reversion parameters
+        lookback_period = data.get('lookbackPeriod', 20)
+        entry_threshold = data.get('entryThreshold', 2.0)
+        exit_threshold = data.get('exitThreshold', 0.5)
+        
+        # Momentum parameters
+        momentum_lookback = data.get('momentumLookback', 10)
+        momentum_threshold = data.get('momentumThreshold', 0.02)
+        
         # Download data
         stock_data = yf.download(symbol, start=start_date, end=end_date)
         print(f"Downloaded data shape: {stock_data.shape}")
@@ -270,7 +279,7 @@ def run_backtest():
         stock_data = stock_data[['Open', 'High', 'Low', 'Close', 'Volume']]
         
         # Validate sufficient data
-        min_required_data = max(short_window, long_window, rsi_window) + 10
+        min_required_data = max(short_window, long_window, rsi_window, lookback_period, momentum_lookback) + 10
         if len(stock_data) < min_required_data:
             return jsonify({
                 "success": False, 
@@ -328,14 +337,14 @@ def run_backtest():
             # Mean Reversion Strategy
             class DynamicMeanReversion(Strategy):
                 def init(self):
-                    self.sma = self.I(SMA, self.data.Close, short_window)
-                    self.price_std = self.I(self.calculate_std, self.data.Close, short_window)
+                    self.sma = self.I(SMA, self.data.Close, lookback_period)
+                    self.price_std = self.I(self.calculate_std, self.data.Close, lookback_period)
                     
                 def calculate_std(self, prices, window):
                     return pd.Series(prices).rolling(window=window).std().fillna(0)
                 
                 def next(self):
-                    if len(self.data.Close) < short_window:
+                    if len(self.data.Close) < lookback_period:
                         return
                         
                     current_price = self.data.Close[-1]
@@ -348,13 +357,59 @@ def run_backtest():
                     z_score = (current_price - sma) / std
                     
                     # Buy when price is significantly below mean
-                    if z_score < -2.0 and not self.position:
+                    if z_score < -entry_threshold and not self.position:
                         self.buy()
                     # Sell when price returns close to mean
-                    elif abs(z_score) < 0.5 and self.position:
+                    elif abs(z_score) < exit_threshold and self.position:
                         self.position.close()
             
             strategy_class = DynamicMeanReversion
+            
+        elif strategy_type == 'momentum':
+            # Momentum Strategy
+            class DynamicMomentum(Strategy):
+                def init(self):
+                    self.momentum = self.I(self.calculate_momentum, self.data.Close, momentum_lookback)
+                    
+                def calculate_momentum(self, prices, window):
+                    prices = pd.Series(prices)
+                    momentum = prices.pct_change(periods=window)
+                    return momentum.fillna(0)
+                
+                def next(self):
+                    if len(self.data.Close) < momentum_lookback:
+                        return
+                        
+                    current_momentum = self.momentum[-1]
+                    
+                    # Momentum-based trading
+                    if current_momentum > momentum_threshold and not self.position:
+                        self.buy()
+                    elif current_momentum < -momentum_threshold and self.position:
+                        self.position.close()
+            
+            strategy_class = DynamicMomentum
+            
+        elif strategy_type == 'moving_average_long_short':
+            # Long/Short MA Strategy
+            class DynamicMALongShort(Strategy):
+                def init(self):
+                    self.short_ma = self.I(SMA, self.data.Close, short_window)
+                    self.long_ma = self.I(SMA, self.data.Close, long_window)
+                
+                def next(self):
+                    if crossover(self.short_ma, self.long_ma):
+                        if self.position.is_short:
+                            self.position.close()
+                        if not self.position.is_long:
+                            self.buy()
+                    elif crossover(self.long_ma, self.short_ma):
+                        if self.position.is_long:
+                            self.position.close()
+                        if not self.position.is_short:
+                            self.sell()
+            
+            strategy_class = DynamicMALongShort
             
         else:  # Default SMA Cross
             strategy_class = SmaCross
@@ -404,6 +459,17 @@ def run_backtest():
                 'rsiWindow': rsi_window,
                 'oversold': oversold,
                 'overbought': overbought
+            })
+        elif strategy_type == 'mean_reversion':
+            strategy_info.update({
+                'lookbackPeriod': lookback_period,
+                'entryThreshold': entry_threshold,
+                'exitThreshold': exit_threshold
+            })
+        elif strategy_type == 'momentum':
+            strategy_info.update({
+                'momentumLookback': momentum_lookback,
+                'momentumThreshold': momentum_threshold
             })
         
         result = {

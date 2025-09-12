@@ -7,10 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
-import { Play, TrendingUp, BarChart3, Activity } from 'lucide-react';
+import { Play, TrendingUp, BarChart3, Activity, Zap, TrendingDown, Target } from 'lucide-react';
 
 interface AlgorithmicConfig {
-  strategyType: 'buy_and_hold' | 'moving_average_crossover' | 'monte_carlo';
+  strategyType: 'buy_and_hold' | 'moving_average_crossover' | 'moving_average_long_short' | 'rsi' | 'mean_reversion' | 'momentum' | 'monte_carlo';
   symbol: string;
   startDate: string;
   endDate: string;
@@ -18,6 +18,17 @@ interface AlgorithmicConfig {
   commission: number;
   shortWindow?: number;
   longWindow?: number;
+  // RSI parameters
+  rsiWindow?: number;
+  oversold?: number;
+  overbought?: number;
+  // Mean Reversion parameters
+  lookbackPeriod?: number;
+  entryThreshold?: number;
+  exitThreshold?: number;
+  // Momentum parameters
+  momentumLookback?: number;
+  momentumThreshold?: number;
   // Monte Carlo parameters
   lookbackWindow?: number;
   simulationDays?: number;
@@ -42,6 +53,17 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
     commission: 0.002,
     shortWindow: 20,
     longWindow: 50,
+    // RSI defaults
+    rsiWindow: 14,
+    oversold: 30,
+    overbought: 70,
+    // Mean Reversion defaults
+    lookbackPeriod: 20,
+    entryThreshold: 2.0,
+    exitThreshold: 0.5,
+    // Momentum defaults
+    momentumLookback: 10,
+    momentumThreshold: 0.02,
     // Monte Carlo defaults
     lookbackWindow: 30,
     simulationDays: 5,
@@ -67,6 +89,34 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
       color: 'bg-green-500'
     },
     {
+      id: 'moving_average_long_short',
+      name: 'MA Long/Short',
+      description: 'Allows both long and short positions based on moving average crossovers.',
+      icon: Activity,
+      color: 'bg-emerald-500'
+    },
+    {
+      id: 'rsi',
+      name: 'RSI Strategy',
+      description: 'Buy when RSI is oversold, sell when overbought. Uses relative strength index.',
+      icon: Target,
+      color: 'bg-orange-500'
+    },
+    {
+      id: 'mean_reversion',
+      name: 'Mean Reversion',
+      description: 'Buy when price deviates significantly below mean, sell when it returns to mean.',
+      icon: TrendingDown,
+      color: 'bg-red-500'
+    },
+    {
+      id: 'momentum',
+      name: 'Momentum Strategy',
+      description: 'Trade based on price momentum. Buy on strong upward momentum, sell on downward.',
+      icon: Zap,
+      color: 'bg-yellow-500'
+    },
+    {
       id: 'monte_carlo',
       name: 'Monte Carlo',
       description: 'Uses Monte Carlo simulations to predict future price movements and make statistical trading decisions.',
@@ -81,9 +131,42 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
       return;
     }
     
-    if (config.strategyType === 'moving_average_crossover') {
+    if (config.strategyType === 'moving_average_crossover' || config.strategyType === 'moving_average_long_short') {
       if (!config.shortWindow || !config.longWindow || config.shortWindow >= config.longWindow) {
         toast.error('Short window must be less than long window');
+        return;
+      }
+    }
+
+    if (config.strategyType === 'rsi') {
+      if (!config.rsiWindow || config.rsiWindow < 5) {
+        toast.error('RSI window must be at least 5');
+        return;
+      }
+      if (!config.oversold || !config.overbought || config.oversold >= config.overbought) {
+        toast.error('Oversold threshold must be less than overbought threshold');
+        return;
+      }
+    }
+
+    if (config.strategyType === 'mean_reversion') {
+      if (!config.lookbackPeriod || config.lookbackPeriod < 5) {
+        toast.error('Lookback period must be at least 5');
+        return;
+      }
+      if (!config.entryThreshold || config.entryThreshold <= 0) {
+        toast.error('Entry threshold must be positive');
+        return;
+      }
+    }
+
+    if (config.strategyType === 'momentum') {
+      if (!config.momentumLookback || config.momentumLookback < 2) {
+        toast.error('Momentum lookback must be at least 2');
+        return;
+      }
+      if (!config.momentumThreshold || config.momentumThreshold <= 0) {
+        toast.error('Momentum threshold must be positive');
         return;
       }
     }
@@ -207,7 +290,7 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
             </div>
             
             {/* Moving Average Parameters */}
-            {config.strategyType === 'moving_average_crossover' && (
+            {(config.strategyType === 'moving_average_crossover' || config.strategyType === 'moving_average_long_short') && (
               <>
                 <div>
                   <Label>Short Window (days)</Label>
@@ -224,6 +307,106 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
                     type="number"
                     value={config.longWindow || 50}
                     onChange={(e) => setConfig({ ...config, longWindow: Number(e.target.value) })}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* RSI Parameters */}
+            {config.strategyType === 'rsi' && (
+              <>
+                <div>
+                  <Label>RSI Window (days)</Label>
+                  <Input
+                    type="number"
+                    value={config.rsiWindow || 14}
+                    onChange={(e) => setConfig({ ...config, rsiWindow: Number(e.target.value) })}
+                    min={5}
+                  />
+                </div>
+                
+                <div>
+                  <Label>Oversold Threshold</Label>
+                  <Input
+                    type="number"
+                    value={config.oversold || 30}
+                    onChange={(e) => setConfig({ ...config, oversold: Number(e.target.value) })}
+                    min={10}
+                    max={50}
+                  />
+                </div>
+
+                <div>
+                  <Label>Overbought Threshold</Label>
+                  <Input
+                    type="number"
+                    value={config.overbought || 70}
+                    onChange={(e) => setConfig({ ...config, overbought: Number(e.target.value) })}
+                    min={50}
+                    max={90}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Mean Reversion Parameters */}
+            {config.strategyType === 'mean_reversion' && (
+              <>
+                <div>
+                  <Label>Lookback Period (days)</Label>
+                  <Input
+                    type="number"
+                    value={config.lookbackPeriod || 20}
+                    onChange={(e) => setConfig({ ...config, lookbackPeriod: Number(e.target.value) })}
+                    min={5}
+                  />
+                </div>
+                
+                <div>
+                  <Label>Entry Threshold (std dev)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={config.entryThreshold || 2.0}
+                    onChange={(e) => setConfig({ ...config, entryThreshold: Number(e.target.value) })}
+                    min={0.5}
+                  />
+                </div>
+
+                <div>
+                  <Label>Exit Threshold (std dev)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={config.exitThreshold || 0.5}
+                    onChange={(e) => setConfig({ ...config, exitThreshold: Number(e.target.value) })}
+                    min={0.1}
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Momentum Parameters */}
+            {config.strategyType === 'momentum' && (
+              <>
+                <div>
+                  <Label>Lookback Period (days)</Label>
+                  <Input
+                    type="number"
+                    value={config.momentumLookback || 10}
+                    onChange={(e) => setConfig({ ...config, momentumLookback: Number(e.target.value) })}
+                    min={2}
+                  />
+                </div>
+                
+                <div>
+                  <Label>Momentum Threshold (%)</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={config.momentumThreshold || 0.02}
+                    onChange={(e) => setConfig({ ...config, momentumThreshold: Number(e.target.value) })}
+                    min={0.001}
                   />
                 </div>
               </>
@@ -321,6 +504,50 @@ export function AlgorithmicStrategies({ onRunBacktest, isLoading = false }: Algo
                 <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
                   <li><strong>Buy Signal:</strong> When short MA crosses above long MA</li>
                   <li><strong>Sell Signal:</strong> When short MA crosses below long MA</li>
+                </ul>
+              </div>
+            )}
+            {config.strategyType === 'moving_average_long_short' && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Enhanced MA crossover allowing both long and short positions using {config.shortWindow} and {config.longWindow} day averages.
+                </p>
+                <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
+                  <li><strong>Long Position:</strong> When short MA crosses above long MA</li>
+                  <li><strong>Short Position:</strong> When short MA crosses below long MA</li>
+                </ul>
+              </div>
+            )}
+            {config.strategyType === 'rsi' && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  RSI strategy using {config.rsiWindow} day periods with oversold at {config.oversold} and overbought at {config.overbought}.
+                </p>
+                <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
+                  <li><strong>Buy Signal:</strong> When RSI falls below {config.oversold} (oversold)</li>
+                  <li><strong>Sell Signal:</strong> When RSI rises above {config.overbought} (overbought)</li>
+                </ul>
+              </div>
+            )}
+            {config.strategyType === 'mean_reversion' && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Mean reversion over {config.lookbackPeriod} days with entry at {config.entryThreshold}σ and exit at {config.exitThreshold}σ.
+                </p>
+                <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
+                  <li><strong>Buy Signal:</strong> When price is {config.entryThreshold}σ below mean</li>
+                  <li><strong>Sell Signal:</strong> When price returns within {config.exitThreshold}σ of mean</li>
+                </ul>
+              </div>
+            )}
+            {config.strategyType === 'momentum' && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Momentum strategy using {config.momentumLookback} day lookback with {(config.momentumThreshold! * 100).toFixed(1)}% threshold.
+                </p>
+                <ul className="text-sm text-muted-foreground list-disc ml-4 space-y-1">
+                  <li><strong>Buy Signal:</strong> When momentum exceeds +{(config.momentumThreshold! * 100).toFixed(1)}%</li>
+                  <li><strong>Sell Signal:</strong> When momentum falls below -{(config.momentumThreshold! * 100).toFixed(1)}%</li>
                 </ul>
               </div>
             )}
