@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { TradingChatbot } from '@/components/chat/TradingChatbot';
 import { cn } from '@/lib/utils';
 
 interface MainLayoutProps {
@@ -34,6 +35,9 @@ export function MainLayout({ children }: MainLayoutProps) {
           {children}
         </div>
       </main>
+      
+      {/* Trading Chatbot */}
+      <TradingChatbot />
     </div>
   );
 }
