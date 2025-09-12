@@ -35,6 +35,7 @@ class BuyAndHold(Strategy):
 
 
 # -------- Moving Average Crossover Strategy --------
+# -------- Fixed Moving Average Crossover Strategy --------
 class MovingAverageCrossover(Strategy):
     short_window = 20
     long_window = 50
@@ -46,7 +47,32 @@ class MovingAverageCrossover(Strategy):
     def next(self):
         # Buy when short MA crosses above long MA
         if crossover(self.short_ma, self.long_ma):
-            # Close any existing short position and go long
+            # Close any existing position first
+            if self.position:
+                self.position.close()
+            # Then open new long position
+            self.buy()
+            
+        # Sell when short MA crosses below long MA
+        elif crossover(self.long_ma, self.short_ma):
+            # Close any existing position
+            if self.position:
+                self.position.close()
+
+
+# -------- Alternative: Long/Short Strategy --------
+class MovingAverageLongShort(Strategy):
+    short_window = 20
+    long_window = 50
+    
+    def init(self):
+        self.short_ma = self.I(SMA, self.data.Close, self.short_window)
+        self.long_ma = self.I(SMA, self.data.Close, self.long_window)
+    
+    def next(self):
+        # Buy when short MA crosses above long MA
+        if crossover(self.short_ma, self.long_ma):
+            # Close any existing position and go long
             if self.position.is_short:
                 self.position.close()
             if not self.position.is_long:
@@ -54,162 +80,188 @@ class MovingAverageCrossover(Strategy):
                 
         # Sell when short MA crosses below long MA  
         elif crossover(self.long_ma, self.short_ma):
-            # Close any existing long position and go short (or just close)
+            # Close any existing position and go short
             if self.position.is_long:
                 self.position.close()
-            # Optionally go short (uncomment next two lines for short selling)
-            # if not self.position.is_short:
-            #     self.sell()
+            if not self.position.is_short:
+                self.sell()  # This opens a short position
 
 
-# -------- Monte Carlo Strategy --------
-class MonteCarloStrategy(Strategy):
-    lookback_window = 30    # Days to calculate volatility
-    simulation_days = 5     # Days to simulate ahead
-    num_simulations = 1000  # Number of Monte Carlo runs
-    confidence_threshold = 0.65  # Confidence level for trading decisions
-    stop_loss_pct = 0.05    # 5% stop loss
-    take_profit_pct = 0.10  # 10% take profit
+# -------- Simple RSI Strategy (Multiple Trades Example) --------
+class RSIStrategy(Strategy):
+    rsi_window = 14
+    oversold = 30
+    overbought = 70
     
     def init(self):
-        # Calculate rolling volatility and returns
-        self.returns = self.I(self.calculate_returns, self.data.Close, self.lookback_window)
-        self.volatility = self.I(self.calculate_volatility, self.data.Close, self.lookback_window)
-        self.entry_price = None
-        
-    def calculate_returns(self, prices, window):
-        """Calculate rolling returns"""
-        returns = pd.Series(prices).pct_change().rolling(window=window).mean()
-        return returns.fillna(0)
+        self.rsi = self.I(self.calculate_rsi, self.data.Close, self.rsi_window)
     
-    def calculate_volatility(self, prices, window):
-        """Calculate rolling volatility"""
-        returns = pd.Series(prices).pct_change()
-        volatility = returns.rolling(window=window).std() * np.sqrt(252)  # Annualized
-        return volatility.fillna(0.2)  # Default volatility if not enough data
-    
-    def monte_carlo_simulation(self, current_price, mu, sigma, days, sims):
-        """
-        Run Monte Carlo simulation using Geometric Brownian Motion
-        S(t) = S(0) * exp((mu - 0.5*sigma^2)*t + sigma*sqrt(t)*Z)
-        """
-        dt = 1/252  # Daily time step
-        simulated_prices = []
-        
-        for _ in range(sims):
-            prices = [current_price]
-            for day in range(days):
-                z = np.random.standard_normal()
-                next_price = prices[-1] * np.exp((mu - 0.5 * sigma**2) * dt + sigma * np.sqrt(dt) * z)
-                prices.append(next_price)
-            simulated_prices.append(prices[-1])  # Final price
-            
-        return np.array(simulated_prices)
-    
-    def calculate_trading_signal(self, current_price, expected_returns):
-        """Calculate trading signal based on Monte Carlo results"""
-        positive_returns = np.sum(expected_returns > 0) / len(expected_returns)
-        mean_return = np.mean(expected_returns)
-        
-        # Strong buy signal
-        if positive_returns > self.confidence_threshold and mean_return > 0.02:
-            return "BUY"
-        # Strong sell signal  
-        elif positive_returns < (1 - self.confidence_threshold) and mean_return < -0.02:
-            return "SELL"
-        else:
-            return "HOLD"
+    def calculate_rsi(self, prices, window):
+        """Calculate RSI indicator"""
+        prices = pd.Series(prices)
+        delta = prices.diff()
+        gain = delta.where(delta > 0, 0).rolling(window=window).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(window=window).mean()
+        rs = gain / loss
+        rsi = 100 - (100 / (1 + rs))
+        return rsi.fillna(50)
     
     def next(self):
-        current_price = self.data.Close[-1]
-        
-        # Skip if not enough data
-        if len(self.data.Close) < self.lookback_window:
-            return
-            
-        # Get current market parameters
-        mu = self.returns[-1]  # Expected return
-        sigma = self.volatility[-1]  # Volatility
-        
-        # Run Monte Carlo simulation
-        simulated_final_prices = self.monte_carlo_simulation(
-            current_price, mu, sigma, self.simulation_days, self.num_simulations
-        )
-        
-        # Calculate expected returns
-        expected_returns = (simulated_final_prices - current_price) / current_price
-        
-        # Get trading signal
-        signal = self.calculate_trading_signal(current_price, expected_returns)
-        
-        # Risk management - Stop loss and take profit
-        if self.position.is_long and self.entry_price:
-            # Check stop loss
-            if current_price <= self.entry_price * (1 - self.stop_loss_pct):
-                self.position.close()
-                self.entry_price = None
-                return
-            # Check take profit
-            elif current_price >= self.entry_price * (1 + self.take_profit_pct):
-                self.position.close() 
-                self.entry_price = None
-                return
+        # Buy when RSI indicates oversold
+        if self.rsi[-1] < self.oversold:
+            if not self.position:
+                self.buy()
                 
-        # Execute trading signals
-        if signal == "BUY" and not self.position.is_long:
-            # Close any short position first
-            if self.position.is_short:
+        # Sell when RSI indicates overbought
+        elif self.rsi[-1] > self.overbought:
+            if self.position:
                 self.position.close()
-            # Open long position
-            self.buy()
-            self.entry_price = current_price
-            
-        elif signal == "SELL" and self.position.is_long:
-            # Close long position
-            self.position.close()
-            self.entry_price = None
+
+
+# -------- Fixed SmaCross (Original) --------
 class SmaCross(Strategy):
     def init(self):
         self.sma1 = self.I(SMA, self.data.Close, 20)  # short SMA
         self.sma2 = self.I(SMA, self.data.Close, 50)  # long SMA
 
     def next(self):
+        # ORIGINAL ISSUE: This logic is correct and should generate multiple trades
         if crossover(self.sma1, self.sma2):
             self.buy()
         elif crossover(self.sma2, self.sma1):
-            self.sell()
+            self.sell()  # This actually closes the position, not short sell
 
+
+# -------- Mean Reversion Strategy (Multiple Trades) --------
+class MeanReversionStrategy(Strategy):
+    lookback_period = 20
+    entry_threshold = 2.0  # Standard deviations
+    exit_threshold = 0.5   # Standard deviations
+    
+    def init(self):
+        self.sma = self.I(SMA, self.data.Close, self.lookback_period)
+        self.price_std = self.I(self.calculate_std, self.data.Close, self.lookback_period)
+        
+    def calculate_std(self, prices, window):
+        """Calculate rolling standard deviation"""
+        return pd.Series(prices).rolling(window=window).std().fillna(0)
+    
+    def next(self):
+        if len(self.data.Close) < self.lookback_period:
+            return
+            
+        current_price = self.data.Close[-1]
+        sma = self.sma[-1]
+        std = self.price_std[-1]
+        
+        if std == 0:  # Avoid division by zero
+            return
+            
+        # Calculate z-score
+        z_score = (current_price - sma) / std
+        
+        # Mean reversion logic
+        if z_score < -self.entry_threshold and not self.position:
+            # Price is significantly below mean, buy
+            self.buy()
+            
+        elif z_score > self.entry_threshold and not self.position:
+            # Price is significantly above mean, sell short (or don't trade if no shorting)
+            pass  # Skip short selling for now
+            
+        elif abs(z_score) < self.exit_threshold and self.position:
+            # Price returned close to mean, close position
+            self.position.close()
+
+
+# -------- Momentum Strategy (Multiple Trades) --------
+class MomentumStrategy(Strategy):
+    lookback_period = 10
+    momentum_threshold = 0.02  # 2% price change
+    
+    def init(self):
+        self.momentum = self.I(self.calculate_momentum, self.data.Close, self.lookback_period)
+        
+    def calculate_momentum(self, prices, window):
+        """Calculate price momentum (rate of change)"""
+        prices = pd.Series(prices)
+        momentum = prices.pct_change(periods=window)
+        return momentum.fillna(0)
+    
+    def next(self):
+        if len(self.data.Close) < self.lookback_period:
+            return
+            
+        current_momentum = self.momentum[-1]
+        
+        # Momentum-based trading
+        if current_momentum > self.momentum_threshold and not self.position:
+            # Strong upward momentum, buy
+            self.buy()
+            
+        elif current_momentum < -self.momentum_threshold and self.position:
+            # Downward momentum, close long position
+            self.position.close()
+
+
+# -------- Testing Strategy Behavior --------
+class DebugStrategy(Strategy):
+    """Strategy to debug trading behavior"""
+    
+    def init(self):
+        self.sma1 = self.I(SMA, self.data.Close, 10)
+        self.sma2 = self.I(SMA, self.data.Close, 20)
+        self.trade_count = 0
+    
+    def next(self):
+        if crossover(self.sma1, self.sma2):
+            self.trade_count += 1
+            print(f"Trade {self.trade_count}: BUY signal on {self.data.index[-1]}, Price: {self.data.Close[-1]:.2f}")
+            if self.position:
+                print(f"  Closing existing position first")
+                self.position.close()
+            self.buy()
+            
+        elif crossover(self.sma2, self.sma1):
+            if self.position:
+                print(f"Trade {self.trade_count}: SELL signal on {self.data.index[-1]}, Price: {self.data.Close[-1]:.2f}")
+                self.position.close()
 
 # -------- Backtest API --------
+@app.route('/api/backtest', methods=['POST'])
+# Add these strategy selections to your existing backend:
+
+# In your /api/backtest route, update the strategy selection:
+
 @app.route('/api/backtest', methods=['POST'])
 def run_backtest():
     try:
         data = request.json
         symbol = data.get('symbol', 'AAPL')
         start_date = data.get('startDate', '2020-01-01')
-        end_date = data.get('endDate', '2025-01-01')
+        end_date = data.get('endDate', '2024-01-01')  # Fixed default date
         initial_cash = data.get('initialCash', 10000)
         commission = data.get('commission', 0.002)
         strategy_type = data.get('strategyType', 'sma_cross')
-        print(f"Fetching data for {symbol} from {start_date} to {end_date}")  # Add thi
+        
+        print(f"Fetching data for {symbol} from {start_date} to {end_date}")
+        
         # Strategy parameters
         short_window = data.get('shortWindow', 20)
         long_window = data.get('longWindow', 50)
         
-        # Monte Carlo parameters
-        lookback_window = data.get('lookbackWindow', 30)
-        simulation_days = data.get('simulationDays', 5)  
-        num_simulations = data.get('numSimulations', 1000)
-        confidence_threshold = data.get('confidenceThreshold', 0.65)
-        stop_loss_pct = data.get('stopLossPct', 0.05)
-        take_profit_pct = data.get('takeProfitPct', 0.10)
+        # RSI parameters
+        rsi_window = data.get('rsiWindow', 14)
+        oversold = data.get('oversold', 30)
+        overbought = data.get('overbought', 70)
         
         # Download data
         stock_data = yf.download(symbol, start=start_date, end=end_date)
-        print(f"Downloaded data shape: {stock_data.shape}")  # Add this
-        print(f"Data empty: {stock_data.empty}")  # Add this
+        print(f"Downloaded data shape: {stock_data.shape}")
+        
         if stock_data.empty:
             return jsonify({"success": False, "error": f"No data found for {symbol}"}), 400
+            
         # Flatten MultiIndex if present
         if isinstance(stock_data.columns, pd.MultiIndex):
             stock_data.columns = [col[0] for col in stock_data.columns]
@@ -217,40 +269,102 @@ def run_backtest():
         # Keep only required columns
         stock_data = stock_data[['Open', 'High', 'Low', 'Close', 'Volume']]
         
+        # Validate sufficient data
+        min_required_data = max(short_window, long_window, rsi_window) + 10
+        if len(stock_data) < min_required_data:
+            return jsonify({
+                "success": False, 
+                "error": f"Insufficient data. Need at least {min_required_data} days, got {len(stock_data)}"
+            }), 400
+        
         # Select strategy
         if strategy_type == 'buy_and_hold':
             strategy_class = BuyAndHold
+            
         elif strategy_type == 'moving_average_crossover':
-            # Create dynamic strategy class with custom parameters
-            def create_ma_strategy(short_win, long_win):
-                class DynamicMA(MovingAverageCrossover):
-                    short_window = short_win
-                    long_window = long_win
-                return DynamicMA
-            strategy_class = create_ma_strategy(short_window, long_window)
-        elif strategy_type == 'monte_carlo':
-            # Create dynamic Monte Carlo strategy with custom parameters
-            def create_mc_strategy(lookback, sim_days, num_sims, confidence, stop_loss, take_profit):
-                class DynamicMC(MonteCarloStrategy):
-                    lookback_window = lookback
-                    simulation_days = sim_days
-                    num_simulations = num_sims
-                    confidence_threshold = confidence
-                    stop_loss_pct = stop_loss
-                    take_profit_pct = take_profit
-                return DynamicMC
-            strategy_class = create_mc_strategy(
-                lookback_window, simulation_days, num_simulations,
-                confidence_threshold, stop_loss_pct, take_profit_pct
-            )
-        else:
+            # Fixed MA Crossover - will generate multiple trades
+            class DynamicMA(Strategy):
+                def init(self):
+                    self.short_ma = self.I(SMA, self.data.Close, short_window)
+                    self.long_ma = self.I(SMA, self.data.Close, long_window)
+                
+                def next(self):
+                    # Buy when short MA crosses above long MA
+                    if crossover(self.short_ma, self.long_ma):
+                        if self.position:
+                            self.position.close()
+                        self.buy()
+                    # Sell when short MA crosses below long MA
+                    elif crossover(self.long_ma, self.short_ma):
+                        if self.position:
+                            self.position.close()
+            
+            strategy_class = DynamicMA
+            
+        elif strategy_type == 'rsi':
+            # RSI Strategy - multiple trades based on overbought/oversold
+            class DynamicRSI(Strategy):
+                def init(self):
+                    self.rsi = self.I(self.calculate_rsi, self.data.Close, rsi_window)
+                
+                def calculate_rsi(self, prices, window):
+                    prices = pd.Series(prices)
+                    delta = prices.diff()
+                    gain = delta.where(delta > 0, 0).rolling(window=window).mean()
+                    loss = (-delta.where(delta < 0, 0)).rolling(window=window).mean()
+                    rs = gain / loss
+                    rsi = 100 - (100 / (1 + rs))
+                    return rsi.fillna(50)
+                
+                def next(self):
+                    if self.rsi[-1] < oversold and not self.position:
+                        self.buy()
+                    elif self.rsi[-1] > overbought and self.position:
+                        self.position.close()
+            
+            strategy_class = DynamicRSI
+            
+        elif strategy_type == 'mean_reversion':
+            # Mean Reversion Strategy
+            class DynamicMeanReversion(Strategy):
+                def init(self):
+                    self.sma = self.I(SMA, self.data.Close, short_window)
+                    self.price_std = self.I(self.calculate_std, self.data.Close, short_window)
+                    
+                def calculate_std(self, prices, window):
+                    return pd.Series(prices).rolling(window=window).std().fillna(0)
+                
+                def next(self):
+                    if len(self.data.Close) < short_window:
+                        return
+                        
+                    current_price = self.data.Close[-1]
+                    sma = self.sma[-1]
+                    std = self.price_std[-1]
+                    
+                    if std == 0:
+                        return
+                        
+                    z_score = (current_price - sma) / std
+                    
+                    # Buy when price is significantly below mean
+                    if z_score < -2.0 and not self.position:
+                        self.buy()
+                    # Sell when price returns close to mean
+                    elif abs(z_score) < 0.5 and self.position:
+                        self.position.close()
+            
+            strategy_class = DynamicMeanReversion
+            
+        else:  # Default SMA Cross
             strategy_class = SmaCross
         
         # Run backtest
+        print(f"Running backtest with {strategy_type} strategy")
         bt = Backtest(stock_data, strategy_class, cash=initial_cash, commission=commission)
         stats = bt.run()
         
-        # Equity curve
+        # Process results (same as before)
         equity_curve = stats['_equity_curve']
         equity_data = [
             {
@@ -261,7 +375,6 @@ def run_backtest():
             for index, row in equity_curve.iterrows()
         ]
         
-        # Trades
         trades = stats['_trades']
         trades_data = [
             {
@@ -276,26 +389,21 @@ def run_backtest():
             for _, trade in trades.iterrows()
         ]
         
-        # Prepare response
+        print(f"Backtest completed. Total trades: {len(trades_data)}")
+        
+        # Strategy info
         strategy_info = {
             'type': strategy_type,
             'symbol': symbol,
+            'shortWindow': short_window,
+            'longWindow': long_window,
         }
         
-        # Add strategy-specific parameters
-        if strategy_type == 'moving_average_crossover':
+        if strategy_type == 'rsi':
             strategy_info.update({
-                'shortWindow': short_window,
-                'longWindow': long_window
-            })
-        elif strategy_type == 'monte_carlo':
-            strategy_info.update({
-                'lookbackWindow': lookback_window,
-                'simulationDays': simulation_days,
-                'numSimulations': num_simulations,
-                'confidenceThreshold': confidence_threshold,
-                'stopLossPct': stop_loss_pct,
-                'takeProfitPct': take_profit_pct
+                'rsiWindow': rsi_window,
+                'oversold': oversold,
+                'overbought': overbought
             })
         
         result = {
@@ -336,6 +444,7 @@ def run_backtest():
         return jsonify(result)
         
     except Exception as e:
+        print(f"Error in backtest: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e)
