@@ -121,10 +121,10 @@ export function ConditionsBuilder({
                       value={condition.type}
                       onValueChange={(type: any) => updateEntryCondition(condition.id, { type })}
                     >
-                      <SelectTrigger className="h-8">
+                      <SelectTrigger className="h-8 bg-background border">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="bg-background border z-50">
                         <SelectItem value="time">Time</SelectItem>
                         <SelectItem value="price">Price</SelectItem>
                         <SelectItem value="volatility">Volatility</SelectItem>
@@ -148,10 +148,10 @@ export function ConditionsBuilder({
                       value={condition.operator}
                       onValueChange={(operator: any) => updateEntryCondition(condition.id, { operator })}
                     >
-                      <SelectTrigger className="h-8">
+                      <SelectTrigger className="h-8 bg-background border">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="bg-background border z-50">
                         <SelectItem value=">">Greater than</SelectItem>
                         <SelectItem value="<">Less than</SelectItem>
                         <SelectItem value="=">Equal to</SelectItem>
@@ -213,10 +213,10 @@ export function ConditionsBuilder({
                       value={condition.type}
                       onValueChange={(type: any) => updateExitCondition(condition.id, { type })}
                     >
-                      <SelectTrigger className="h-8">
+                      <SelectTrigger className="h-8 bg-background border">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="bg-background border z-50">
                         <SelectItem value="profit_target">Profit Target</SelectItem>
                         <SelectItem value="stop_loss">Stop Loss</SelectItem>
                         <SelectItem value="time_based">Time Based</SelectItem>

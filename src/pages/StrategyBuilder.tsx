@@ -41,6 +41,9 @@ import { ConditionsBuilder } from '@/components/strategy-builder/ConditionsBuild
 import { PnLVisualization } from '@/components/strategy-builder/PnLVisualization';
 import { AlgorithmicStrategies } from '@/components/strategy-builder/AlgorithmicStrategies';
 import { BacktestResults } from '@/components/backtest/BacktestResults';
+import { LegEditModal } from '@/components/strategy-builder/LegEditModal';
+import { StrategyValidation } from '@/components/strategy-builder/StrategyValidation';
+import { StrategySummary } from '@/components/strategy-builder/StrategySummary';
 
 export default function StrategyBuilder() {
   const [strategy, setStrategy] = useState<Partial<TradingStrategy>>({
@@ -283,10 +286,10 @@ export default function StrategyBuilder() {
                 value={strategy.type}
                 onValueChange={(type: any) => setStrategy({ ...strategy, type })}
               >
-                <SelectTrigger>
+                <SelectTrigger className="bg-background border">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="bg-background border z-50">
                   <SelectItem value="directional">Directional</SelectItem>
                   <SelectItem value="neutral">Neutral</SelectItem>
                   <SelectItem value="volatility">Volatility</SelectItem>
@@ -409,6 +412,15 @@ export default function StrategyBuilder() {
               )}
             </CardContent>
           </Card>
+
+          {/* Strategy Validation */}
+          <StrategyValidation strategy={strategy} />
+
+          {/* Strategy Summary */}
+          <StrategySummary strategy={strategy} />
+
+          {/* P&L Visualization */}
+          <PnLVisualization legs={strategy.legs || []} />
         </div>
       )}
 

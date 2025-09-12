@@ -150,7 +150,21 @@ export function StrategyTemplates({ onSelectTemplate }: StrategyTemplatesProps) 
           })}
         </div>
         
-        <Button variant="outline" className="w-full mt-4">
+        <Button 
+          variant="outline" 
+          className="w-full mt-4"
+          onClick={() => onSelectTemplate({
+            id: 'custom',
+            name: 'Custom Strategy',
+            description: 'Build your own custom options strategy',
+            category: 'Custom',
+            legs: [],
+            defaultConditions: {
+              entry: [],
+              exit: []
+            }
+          })}
+        >
           <Plus className="h-4 w-4 mr-2" />
           Create Custom Strategy
         </Button>
