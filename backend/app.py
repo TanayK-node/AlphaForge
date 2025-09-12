@@ -44,12 +44,20 @@ class MovingAverageCrossover(Strategy):
     def next(self):
         # Buy when short MA crosses above long MA
         if crossover(self.short_ma, self.long_ma):
-            if not self.position:
+            # Close any existing short position and go long
+            if self.position.is_short:
+                self.position.close()
+            if not self.position.is_long:
                 self.buy()
-        # Sell when short MA crosses below long MA
+                
+        # Sell when short MA crosses below long MA  
         elif crossover(self.long_ma, self.short_ma):
-            if self.position:
-                self.sell()
+            # Close any existing long position and go short (or just close)
+            if self.position.is_long:
+                self.position.close()
+            # Optionally go short (uncomment next two lines for short selling)
+            # if not self.position.is_short:
+            #     self.sell()
 
 
 # -------- Legacy SMA Cross Strategy --------
